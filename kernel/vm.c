@@ -154,7 +154,7 @@ vmprint(pagetable_t pagetable)
       continue;
 
     uint64 va = (uint64)i << PXSHIFT(2);
-    uint64 pa = PTE2PA(pte);
+    uint64 pa = PTE2PA(pte); // get the physical address
 
     printf("..%p: pte %p pa %p\n",
            (void*)va, (void*)pte, (void*)pa);
@@ -164,6 +164,34 @@ vmprint(pagetable_t pagetable)
 
     pagetable_t middle = (pagetable_t)pa; // casting the entry into pointer of the  middle pagetable
 
+    for(int j = 0; j < 512; j++){
+      pte = middle[j];
+
+      if((pte & PTE_V) == 0)
+        continue;
+
+      va = ((uint64)i << PXSHIFT(2)) | ((uint64)j << PXSHIFT(1)); // combine root index with middle table index
+      pa = PTE2PA(pte);
+
+      printf(".. ..%p: pte %p pa %p\n", (void*)va, (void*)pte, (void*)pa);
+
+      if(pte & (PTE_R | PTE_W | PTE_X))
+        continue;
+
+      pagetable_t bottom = (pagetable_t)pa;
+
+      for(int k = 0; k < 512; k++){
+        pte = bottom[k];
+
+        if((pte & PTE_V) == 0)
+          continue;
+
+        va = ((uint64)i << PXSHIFT(2)) | ((uint64)j << PXSHIFT(1)) | ((uint64)k << PXSHIFT(0));
+        pa = PTE2PA(pte);
+
+        printf(".. .. ..%p: pte %p pa %p\n",(void*)va, (void*)pte, (void*)pa);
+      }
+    }
   }
 }
 #endif
