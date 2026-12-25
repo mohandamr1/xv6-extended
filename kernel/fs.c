@@ -441,46 +441,45 @@ bmap(struct inode *ip, uint bn)
 
   bn -= NINDIRECT;
 
-if(bn < NINDIRECT * NINDIRECT){
-  uint first = bn / NINDIRECT;
-  uint second = bn % NINDIRECT;
+  if(bn < NINDIRECT * NINDIRECT){
+    uint first = bn / NINDIRECT;
+    uint second = bn % NINDIRECT;
 
-  if((addr = ip->addrs[NDIRECT+1]) == 0){
-    addr = balloc(ip->dev);
-    if(addr == 0)
-      return 0;
-    ip->addrs[NDIRECT+1] = addr;
-  }
-
-  bp = bread(ip->dev, addr);
-  a = (uint*)bp->data;
-
-  if((addr = a[first]) == 0){
-    addr = balloc(ip->dev);
-    if(addr == 0){
-      brelse(bp);
-      return 0;
+    // Load doubly-indirect block, allocating if necessary.
+    if((addr = ip->addrs[NDIRECT+1]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0)
+        return 0;
+      ip->addrs[NDIRECT+1] = addr;
     }
-    a[first] = addr;
-    log_write(bp);
-  }
 
-  brelse(bp);
-
-  bp = bread(ip->dev, addr);
-  a = (uint*)bp->data;
-
-  if((addr = a[second]) == 0){
-    addr = balloc(ip->dev);
-    if(addr){
-      a[second] = addr;
+    // Level 1: locate or allocate the singly-indirect block.
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[first]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0){
+        brelse(bp);
+        return 0;
+      }
+      a[first] = addr;
       log_write(bp);
     }
-  }
+    brelse(bp);
 
-  brelse(bp);
-  return addr;
-}
+    // Level 2: locate or allocate the data block.
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[second]) == 0){
+      addr = balloc(ip->dev);
+      if(addr){
+        a[second] = addr;
+        log_write(bp);
+      }
+    }
+    brelse(bp);
+    return addr;
+  }
 
   panic("bmap: out of range");
 }
@@ -513,7 +512,8 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT] = 0;
   }
 
-    if(ip->addrs[NDIRECT+1]){
+  // Free doubly-indirect blocks.
+  if(ip->addrs[NDIRECT+1]){
     struct buf *bp2;
     uint *a2;
     int k;
